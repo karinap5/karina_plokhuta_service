@@ -10,6 +10,8 @@ from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ConfigDict
 from app.db import DB, metrics
+from app import cache
+from contextlib import nullcontext
 from app.rules import fits, cancelled_share, utilization
 
 app = FastAPI(title='karina_plokhuta — запись к специалисту', version='1.0.0')
@@ -112,6 +114,11 @@ def detail(appointment_id: int, me: Auth):
 def slots(me: Auth, service_id: int = Query(..., ge=1), start: datetime = Query(...), end: datetime = Query(...),
           specialist_id: int | None = Query(None, ge=1), page: int = Query(1, ge=1), size: int = Query(20, ge=1, le=100)):
     period(start, end)
+    key = cache.key_for(service_id, specialist_id, start, end, page, size)
+    if cache.enabled:
+        cached, generation = cache.get(key)
+        if cached is not None:
+            return cached
     with DB() as db:
         found = db.query('SELECT duration_minutes FROM services WHERE id=%s',(service_id,))
         if not found:
@@ -128,7 +135,14 @@ def slots(me: Auth, service_id: int = Query(..., ge=1), start: datetime = Query(
         items = db.query(f'''SELECT sl.id,sl.specialist_id,s.name AS specialist,sl.starts_at,sl.ends_at
            FROM slots sl JOIN specialists s ON s.id=sl.specialist_id WHERE {condition}
            ORDER BY sl.starts_at,sl.id LIMIT %s OFFSET %s''',params+[size,(page-1)*size])
-    return {'items':items,'total':total,'page':page,'size':size}
+    result = {'items':items,'total':total,'page':page,'size':size}
+    if cache.enabled:
+        cache.put(key, result, generation)
+    return result
+
+@app.get('/api/cache-view', include_in_schema=False)
+def cache_view(me: Auth):
+    return {'project': 'karina_plokhuta', 'enabled': cache.enabled, 'entries': cache.inspect()}
 
 class Booking(BaseModel):
     model_config = ConfigDict(extra='forbid')
@@ -137,6 +151,13 @@ class Booking(BaseModel):
 
 @app.post('/api/appointments', status_code=201)
 def book(body: Booking, me: Auth):
+    with cache.lock if cache.enabled else nullcontext():
+        result = _book(body, me)
+        if cache.enabled:
+            cache.invalidate(result["service_id"])
+        return result
+
+def _book(body: Booking, me: Auth):
     with DB() as db:
         rows = db.query('SELECT * FROM slots WHERE id=%s',(body.slot_id,))
         services = db.query('SELECT * FROM services WHERE id=%s',(body.service_id,))
@@ -155,6 +176,13 @@ def book(body: Booking, me: Auth):
 
 @app.post('/api/appointments/{appointment_id}/cancel')
 def cancel(appointment_id: int, me: Auth):
+    with cache.lock if cache.enabled else nullcontext():
+        result = _cancel(appointment_id, me)
+        if cache.enabled:
+            cache.invalidate(result["service_id"])
+        return result
+
+def _cancel(appointment_id: int, me: Auth):
     with DB() as db:
         rows = db.query('SELECT * FROM appointments WHERE id=%s AND account_id=%s',(appointment_id,me['id']))
         if not rows:

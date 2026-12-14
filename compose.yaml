@@ -1,4 +1,4 @@
-name: karina_plokhuta
+name: karina_dz3
 services:
   db:
     image: postgres:16-alpine@sha256:cf78e76683b9ca8c5733cbbdce6c9262b45b6767934dd0a95e671f9a0fc20685
@@ -7,7 +7,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
       POSTGRES_DB: karina_plokhuta
     ports:
-      - "127.0.0.1:25433:5432"
+      - "127.0.0.1:25435:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -17,13 +17,28 @@ services:
       retries: 30
   api:
     build: .
+    volumes:
+      - ./app:/service/app
+      - ./tests:/service/tests
+      - ./load:/service/load
+      - ./results:/service/results
     environment:
       DATABASE_URL: postgresql://app:${POSTGRES_PASSWORD:-changeme}@db:5432/karina_plokhuta
-      DB_SCHEMA: karina_plokhuta
+      DB_SCHEMA: karina_plokhuta_dz3
+      CACHE_ENABLED: ${CACHE_ENABLED:-0}
+      SQL_LOG: ${SQL_LOG:-0}
     ports:
-      - "127.0.0.1:20803:8000"
+      - "127.0.0.1:20813:8000"
     depends_on:
       db:
         condition: service_healthy
+  k6:
+    image: grafana/k6:0.55.0
+    profiles: ["load"]
+    user: "0:0"
+    working_dir: /load
+    volumes:
+      - ./load:/load
+      - ./results:/results
 volumes:
   pgdata:

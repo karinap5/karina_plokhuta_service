@@ -25,6 +25,8 @@ class DB:
         start = time.perf_counter()
         try:
             with self.conn.cursor() as cur:
+                if os.getenv("SQL_LOG") == "1" and metrics.get() is not None:
+                    print("karina_plokhuta SQL:", " ".join(sql.split()), repr(params) if "password_hash" not in sql else "[auth]", flush=True)
                 cur.execute(sql, params)
                 return cur.fetchall() if cur.description else []
         finally:

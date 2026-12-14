@@ -1,6 +1,7 @@
 from concurrent.futures import ThreadPoolExecutor
 import pytest
 from app.db import DB
+from app import cache
 P={'start':'2026-10-01T00:00:00Z','end':'2027-02-04T00:00:00Z'}
 @pytest.mark.parametrize('path',['auth','services','specialists?service_id=1','appointments','appointments/1','slots?service_id=1&start=2026-10-01T00:00:00Z&end=2027-02-04T00:00:00Z','summary?start=2026-10-01T00:00:00Z&end=2027-02-04T00:00:00Z'])
 def test_get_requires_authorization(client,path):
@@ -103,6 +104,8 @@ def test_slots_half_open_period_and_short_duration(client,auth):
     assert [x['id'] for x in data['items']]==[401]
     with DB() as db:
         db.query("UPDATE slots SET ends_at=starts_at+interval '29 minutes' WHERE id=401")
+    # Direct fixture SQL bypasses API write handlers; invalidate after commit.
+    cache.invalidate(1)
     assert client.get('/api/slots',params=p,auth=auth).json()['items']==[]
 
 def test_cancellation_timestamp_is_stable(client,auth):
