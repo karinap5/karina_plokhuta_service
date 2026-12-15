@@ -1,0 +1,21 @@
+{
+  "label": "scale_1_220",
+  "instances": 1,
+  "rate": 220,
+  "duration": 30.0,
+  "actual": 219.9,
+  "p50": 15,
+  "p95": 17,
+  "max": 59,
+  "errors_pct": 0.0,
+  "dropped": 0,
+  "SLO": "PASS",
+  "upstreams": {
+    "172.30.0.3:8000": 6605
+  },
+  "mean_cpu": {
+    "api": 296.43,
+    "db": 43.38,
+    "lb": 2.11
+  }
+}

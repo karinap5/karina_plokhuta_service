@@ -1,0 +1,6 @@
+accounts 1
+services 30
+specialists 200
+slots 200000
+appointments 50000
+appointments digest fc1b57cf35114e84d3570e4d3dd18f84
